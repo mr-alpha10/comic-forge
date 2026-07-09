@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comic Forge — Panel Editor Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:wght@400;700&family=Permanent+Marker&family=Anton&family=Special+Elite&family=Creepster&family=Press+Start+2P&family=Caveat:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body,#root{height:100%;overflow:hidden}
+  body{background:#0a0a0f;color:#e8e6e0;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif}
+  ::-webkit-scrollbar{width:6px}
+  ::-webkit-scrollbar-track{background:#111118}
+  ::-webkit-scrollbar-thumb{background:#2a2a35;border-radius:3px}
+  ::-webkit-scrollbar-thumb:hover{background:#3a3a45}
+  input[type="color"]{-webkit-appearance:none;border:none;padding:0}
+  input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
+  input[type="color"]::-webkit-color-swatch{border:none;border-radius:4px}
+  input[type="range"]{-webkit-appearance:none;height:4px;background:#2a2a35;border-radius:2px;outline:none}
+  input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;background:#FFD700;border-radius:50%;cursor:pointer}
+  @keyframes fadeIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useRef, useEffect, useCallback } = React;
+
+const FONTS = [
+  { id:"bangers", name:"Bangers", family:"'Bangers', cursive" },
+  { id:"comic-neue", name:"Comic Neue", family:"'Comic Neue', cursive" },
+  { id:"permanent-marker", name:"Marker", family:"'Permanent Marker', cursive" },
+  { id:"anton", name:"Anton", family:"'Anton', sans-serif" },
+  { id:"special-elite", name:"Typewriter", family:"'Special Elite', cursive" },
+  { id:"creepster", name:"Creepy", family:"'Creepster', cursive" },
+  { id:"press-start", name:"Pixel", family:"'Press Start 2P', cursive" },
+  { id:"caveat", name:"Handwritten", family:"'Caveat', cursive" },
+];
+
+const BUBBLE_STYLES = [
+  { id:"speech", name:"Speech", icon:"💬" },
+  { id:"thought", name:"Thought", icon:"💭" },
+  { id:"shout", name:"Shout", icon:"💥" },
+  { id:"whisper", name:"Whisper", icon:"🤫" },
+  { id:"narration", name:"Narration", icon:"📜" },
+  { id:"caption", name:"Caption", icon:"📌" },
+];
+
+const TAIL_DIRS = [
+  { id:"tl", name:"↖", label:"Top Left" },
+  { id:"tc", name:"↑", label:"Top" },
+  { id:"tr", name:"↗", label:"Top Right" },
+  { id:"ml", name:"←", label:"Left" },
+  { id:"mr", name:"→", label:"Right" },
+  { id:"bl", name:"↙", label:"Bottom Left" },
+  { id:"bc", name:"↓", label:"Bottom" },
+  { id:"br", name:"↘", label:"Bottom Right" },
+];
+
+const PANEL_BORDERS = [
+  { id:"none", name:"None" },{ id:"classic", name:"Classic" },
+  { id:"rough", name:"Rough" },{ id:"double", name:"Double" },{ id:"rounded", name:"Rounded" },
+];
+
+const EFFECTS = [
+  { id:"halftone", name:"Halftone", icon:"⚫" },
+  { id:"speedlines", name:"Speed Lines", icon:"💨" },
+  { id:"impact", name:"Impact Star", icon:"⭐" },
+  { id:"vignette", name:"Vignette", icon:"🔲" },
+  { id:"grain", name:"Film Grain", icon:"📺" },
+];
+
+const CANVAS_PRESETS = [
+  { id:"custom", name:"Custom", w:700, h:500 },
+  { id:"square", name:"Square", w:600, h:600 },
+  { id:"ig-story", name:"IG Story", w:450, h:800 },
+  { id:"ig-post", name:"IG Post", w:540, h:540 },
+  { id:"manga", name:"Manga", w:450, h:680 },
+  { id:"webtoon", name:"Webtoon", w:400, h:900 },
+  { id:"wide", name:"Wide", w:750, h:380 },
+];
+
+let _id = 0;
+const uid = () => `el-${++_id}`;
+const TAIL_PAD = 30;
+
+/* ── Color Picker ── */
+function ColorPicker({ label, value, onChange }) {
+  return (
+    <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
+      <label style={{fontSize:10,color:"#888",textTransform:"uppercase",letterSpacing:1,minWidth:55,fontWeight:600}}>{label}</label>
+      <div style={{position:"relative",width:26,height:26,borderRadius:6,overflow:"hidden",border:"2px solid #444",cursor:"pointer",flexShrink:0}}>
+        <input type="color" value={value} onChange={e=>onChange(e.target.value)}
+          style={{position:"absolute",top:-4,left:-4,width:36,height:36,border:"none",cursor:"pointer",padding:0,background:"none"}}/>
+      </div>
+      <input type="text" value={value}
+        onChange={e=>{const v=e.target.value;if(/^#[0-9a-fA-F]{0,6}$/.test(v)||v==="")onChange(v||"#");}}
+        style={{width:72,background:"#1a1a25",border:"1px solid #333",borderRadius:4,color:"#ddd",padding:"4px 6px",fontSize:11,fontFamily:"monospace"}}/>
+    </div>
+  );
+}
+
+/* ── Tail geometry ── */
+function getSpeechTail(w, h, dir) {
+  const t = 20;
+  switch(dir) {
+    case "bl": return { pts:[{x:w*.18,y:h},{x:w*.1,y:h+t},{x:w*.36,y:h}], extra:"bottom" };
+    case "bc": return { pts:[{x:w*.38,y:h},{x:w*.5,y:h+t},{x:w*.62,y:h}], extra:"bottom" };
+    case "br": return { pts:[{x:w*.62,y:h},{x:w*.88,y:h+t},{x:w*.8,y:h}], extra:"bottom" };
+    case "tl": return { pts:[{x:w*.18,y:0},{x:w*.1,y:-t},{x:w*.36,y:0}], extra:"top" };
+    case "tc": return { pts:[{x:w*.38,y:0},{x:w*.5,y:-t},{x:w*.62,y:0}], extra:"top" };
+    case "tr": return { pts:[{x:w*.62,y:0},{x:w*.88,y:-t},{x:w*.8,y:0}], extra:"top" };
+    case "ml": return { pts:[{x:0,y:h*.32},{x:-t,y:h*.5},{x:0,y:h*.68}], extra:"left" };
+    case "mr": return { pts:[{x:w,y:h*.32},{x:w+t,y:h*.5},{x:w,y:h*.68}], extra:"right" };
+    default: return { pts:[{x:w*.18,y:h},{x:w*.1,y:h+t},{x:w*.36,y:h}], extra:"bottom" };
+  }
+}
+
+function getThoughtDots(w, h, dir) {
+  // Dots clearly outside the ellipse with proper spacing
+  const eTop = 3, eBot = h - 3, eLeft = 3, eRight = w - 3;
+  switch(dir) {
+    case "bl": return [[w*.25, eBot+10, 5],[w*.15, eBot+22, 3.5],[w*.08, eBot+32, 2.5]];
+    case "bc": return [[w*.5, eBot+10, 5],[w*.5, eBot+22, 3.5],[w*.5, eBot+32, 2.5]];
+    case "br": return [[w*.75, eBot+10, 5],[w*.85, eBot+22, 3.5],[w*.92, eBot+32, 2.5]];
+    case "tl": return [[w*.25, eTop-10, 5],[w*.15, eTop-22, 3.5],[w*.08, eTop-32, 2.5]];
+    case "tc": return [[w*.5, eTop-10, 5],[w*.5, eTop-22, 3.5],[w*.5, eTop-32, 2.5]];
+    case "tr": return [[w*.75, eTop-10, 5],[w*.85, eTop-22, 3.5],[w*.92, eTop-32, 2.5]];
+    case "ml": return [[eLeft-10, h*.5, 5],[eLeft-22, h*.5, 3.5],[eLeft-32, h*.5, 2.5]];
+    case "mr": return [[eRight+10, h*.5, 5],[eRight+22, h*.5, 3.5],[eRight+32, h*.5, 2.5]];
+    default: return [[w*.25, eBot+10, 5],[w*.15, eBot+22, 3.5],[w*.08, eBot+32, 2.5]];
+  }
+}
+
+/* ── Bubble SVG ── */
+function BubbleSVG({ style, width: w, height: h, color, borderColor, borderWidth: bw, tailDir }) {
+  if (style === "speech") {
+    const tail = getSpeechTail(w, h, tailDir);
+    const pad = TAIL_PAD;
+    // compute viewBox
+    let vx=0, vy=0, vw=w, vh=h;
+    if(tail.extra==="bottom"){ vh=h+pad; }
+    else if(tail.extra==="top"){ vy=-pad; vh=h+pad; }
+    else if(tail.extra==="left"){ vx=-pad; vw=w+pad; }
+    else if(tail.extra==="right"){ vw=w+pad; }
+    // build rounded rect path
+    const r = Math.min(w,h)*0.15;
+    const bodyPath = `M${r},0 L${w-r},0 Q${w},0 ${w},${r} L${w},${h-r} Q${w},${h} ${w-r},${h} L${r},${h} Q0,${h} 0,${h-r} L0,${r} Q0,0 ${r},0 Z`;
+    const tailPoly = `${tail.pts[0].x},${tail.pts[0].y} ${tail.pts[1].x},${tail.pts[1].y} ${tail.pts[2].x},${tail.pts[2].y}`;
+
+    return (
+      <svg viewBox={`${vx} ${vy} ${vw} ${vh}`} width={vw} height={vh}
+        style={{position:"absolute",
+          top: tail.extra==="top" ? -pad : 0,
+          left: tail.extra==="left" ? -pad : 0}}>
+        <path d={bodyPath} fill={color} stroke={borderColor} strokeWidth={bw} strokeLinejoin="round"/>
+        <polygon points={tailPoly} fill={color} stroke={borderColor} strokeWidth={bw} strokeLinejoin="round"/>
+        {/* cover the tail base line */}
+        {tail.extra==="bottom" && <line x1={tail.pts[0].x+1} y1={h} x2={tail.pts[2].x-1} y2={h} stroke={color} strokeWidth={bw+2}/>}
+        {tail.extra==="top" && <line x1={tail.pts[0].x+1} y1={0} x2={tail.pts[2].x-1} y2={0} stroke={color} strokeWidth={bw+2}/>}
+        {tail.extra==="left" && <line x1={0} y1={tail.pts[0].y+1} x2={0} y2={tail.pts[2].y-1} stroke={color} strokeWidth={bw+2}/>}
+        {tail.extra==="right" && <line x1={w} y1={tail.pts[0].y+1} x2={w} y2={tail.pts[2].y-1} stroke={color} strokeWidth={bw+2}/>}
+      </svg>
+    );
+  }
+
+  if (style === "thought") {
+    const dots = getThoughtDots(w, h, tailDir);
+    const pad = TAIL_PAD + 8;
+    let vx=0, vy=0, vw=w, vh=h;
+    const side = tailDir.startsWith("t")?"top":tailDir.startsWith("b")?"bottom":tailDir==="ml"?"left":"right";
+    if(tailDir==="bl"||tailDir==="bc"||tailDir==="br"){ vh=h+pad; }
+    else if(tailDir==="tl"||tailDir==="tc"||tailDir==="tr"){ vy=-pad; vh=h+pad; }
+    else if(tailDir==="ml"){ vx=-pad; vw=w+pad; }
+    else if(tailDir==="mr"){ vw=w+pad; }
+    return (
+      <svg viewBox={`${vx} ${vy} ${vw} ${vh}`} width={vw} height={vh}
+        style={{position:"absolute",
+          top: side==="top" ? -pad : 0,
+          left: side==="left" ? -pad : 0}}>
+        <ellipse cx={w/2} cy={h/2} rx={w/2-2} ry={h/2-2} fill={color} stroke={borderColor} strokeWidth={bw}/>
+        {dots.map(([cx,cy,r],i) => (
+          <circle key={i} cx={cx} cy={cy} r={r} fill={color} stroke={borderColor} strokeWidth={bw*.7}/>
+        ))}
+      </svg>
+    );
+  }
+
+  if (style === "shout") {
+    const cx=w/2,cy=h/2,pts=14; let d="";
+    for(let i=0;i<pts;i++){const a=(Math.PI*2*i)/pts-Math.PI/2;const o=i%2===0;
+      const rx=o?w/2-2:w/2*.68;const ry=o?h/2-2:h/2*.68;
+      d+=(i===0?"M":"L")+`${cx+Math.cos(a)*rx},${cy+Math.sin(a)*ry} `;}d+="Z";
+    return (<svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} style={{position:"absolute",top:0,left:0}}>
+      <path d={d} fill={color} stroke={borderColor} strokeWidth={bw} strokeLinejoin="round"/></svg>);
+  }
+
+  if (style === "whisper") {
+    return (<svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} style={{position:"absolute",top:0,left:0}}>
+      <rect x={3} y={3} width={w-6} height={h-6} rx={12} ry={12} fill={color} stroke={borderColor}
+        strokeWidth={bw} strokeDasharray="6 4" opacity={.85}/></svg>);
+  }
+
+  if (style === "narration") {
+    return (<svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} style={{position:"absolute",top:0,left:0}}>
+      <rect x={2} y={2} width={w-4} height={h-4} fill={color} stroke={borderColor} strokeWidth={bw}/>
+      <rect x={6} y={6} width={w-12} height={h-12} fill="none" stroke={borderColor} strokeWidth={bw*.5}/></svg>);
+  }
+
+  // caption
+  return (<svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} style={{position:"absolute",top:0,left:0}}>
+    <rect x={2} y={2} width={w-4} height={h-4} rx={4} fill={color} stroke={borderColor} strokeWidth={bw}/></svg>);
+}
+
+/* ── Draggable ── */
+function Draggable({ el, selected, onSelect, onUpdate, onDelete }) {
+  const handleDown = (e) => {
+    e.stopPropagation(); onSelect(el.id);
+    const sx=e.clientX,sy=e.clientY,ox=el.x,oy=el.y;
+    const mv=ev=>onUpdate(el.id,{x:ox+(ev.clientX-sx),y:oy+(ev.clientY-sy)});
+    const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);};
+    window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up);
+  };
+  const handleResize = (e) => {
+    e.stopPropagation();
+    const sx=e.clientX,sy=e.clientY,ow=el.width,oh=el.height;
+    const mv=ev=>onUpdate(el.id,{width:Math.max(60,ow+(ev.clientX-sx)),height:Math.max(40,oh+(ev.clientY-sy))});
+    const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);};
+    window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up);
+  };
+
+  const hasTail = el.bubbleStyle==="speech"||el.bubbleStyle==="thought";
+  const pad = el.bubbleStyle==="thought" ? TAIL_PAD+8 : TAIL_PAD;
+  const dir = el.tailDir || "bl";
+  const side = dir.startsWith("t")?"top":dir.startsWith("b")?"bottom":dir==="ml"?"left":"right";
+
+  // outer wrapper sized to include tail
+  let outerW = el.width, outerH = el.height;
+  let innerOffX = 0, innerOffY = 0;
+  if(hasTail){
+    if(side==="bottom") outerH += pad;
+    else if(side==="top"){ outerH += pad; innerOffY = pad; }
+    else if(side==="left"){ outerW += pad; innerOffX = pad; }
+    else if(side==="right") outerW += pad;
+  }
+
+  return (
+    <div onMouseDown={handleDown} style={{
+      position:"absolute",
+      left: el.x - (hasTail && side==="left" ? pad : 0),
+      top: el.y - (hasTail && side==="top" ? pad : 0),
+      width: outerW, height: outerH,
+      cursor:"move",zIndex:selected?100:el.z||10,
+      outline:selected?"2px dashed #FFD700":"none",outlineOffset:3
+    }}>
+      <BubbleSVG style={el.bubbleStyle} width={el.width} height={el.height}
+        color={el.bgColor} borderColor={el.borderColor} borderWidth={el.borderWidth} tailDir={dir}/>
+      {/* Text container always positioned over the bubble body */}
+      <div style={{
+        position:"absolute", left:innerOffX, top:innerOffY,
+        width:el.width, height:el.height,
+        display:"flex",alignItems:"center",justifyContent:"center",
+        padding:el.bubbleStyle==="shout"?"18% 14%":el.bubbleStyle==="thought"?"10% 14%":"10px 14px",
+        fontFamily:el.fontFamily,fontSize:el.fontSize,
+        fontWeight:el.bold?"bold":"normal",fontStyle:el.italic?"italic":"normal",
+        color:el.textColor,textAlign:"center",textTransform:el.uppercase?"uppercase":"none",
+        letterSpacing:el.bubbleStyle==="shout"?"1px":"0",lineHeight:1.25,
+        wordBreak:"break-word",userSelect:"none",
+        textShadow:el.textShadow?`1px 1px 0 ${el.borderColor}`:"none",
+      }}>{el.text||"Double-click to edit"}</div>
+      {selected&&<>
+        <div onMouseDown={handleResize} style={{position:"absolute",bottom:-4,right:-4,width:14,height:14,background:"#FFD700",borderRadius:2,cursor:"nwse-resize",zIndex:200,border:"2px solid #000"}}/>
+        <button onClick={e=>{e.stopPropagation();onDelete(el.id);}} style={{position:"absolute",top:-10,right:-10,width:22,height:22,background:"#FF3B3B",color:"#fff",border:"2px solid #000",borderRadius:"50%",cursor:"pointer",fontSize:12,fontWeight:"bold",zIndex:200,display:"flex",alignItems:"center",justifyContent:"center",lineHeight:1}}>×</button>
+      </>}
+    </div>
+  );
+}
+
+/* ── Crop Overlay ── */
+function CropOverlay({ canvasW, canvasH, crop, setCrop }) {
+  const handleDrag = (e) => {
+    e.stopPropagation();
+    const sx=e.clientX,sy=e.clientY,ox=crop.x,oy=crop.y;
+    const mv=ev=>{
+      setCrop(p=>({...p,
+        x:Math.max(0,Math.min(canvasW-crop.w, ox+(ev.clientX-sx))),
+        y:Math.max(0,Math.min(canvasH-crop.h, oy+(ev.clientY-sy))),
+      }));
+    };
+    const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);};
+    window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up);
+  };
+  const handleCorner = corner => e => {
+    e.stopPropagation();
+    const sx=e.clientX,sy=e.clientY,orig={...crop};
+    const mv=ev=>{
+      const dx=ev.clientX-sx,dy=ev.clientY-sy;
+      let nx=orig.x,ny=orig.y,nw=orig.w,nh=orig.h;
+      if(corner.includes("r"))nw=Math.max(40,Math.min(canvasW-orig.x,orig.w+dx));
+      if(corner.includes("b"))nh=Math.max(40,Math.min(canvasH-orig.y,orig.h+dy));
+      if(corner.includes("l")){const d2=Math.min(dx,orig.w-40);nx=orig.x+d2;nw=orig.w-d2;if(nx<0){nw+=nx;nx=0;}}
+      if(corner.includes("t")){const d2=Math.min(dy,orig.h-40);ny=orig.y+d2;nh=orig.h-d2;if(ny<0){nh+=ny;ny=0;}}
+      setCrop({x:nx,y:ny,w:nw,h:nh});
+    };
+    const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);};
+    window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up);
+  };
+  const cs=10;
+  const crnr=cur=>({position:"absolute",width:cs,height:cs,background:"#FFD700",border:"2px solid #000",cursor:cur,zIndex:300,pointerEvents:"auto"});
+  return (
+    <div style={{position:"absolute",top:0,left:0,width:canvasW,height:canvasH,zIndex:200,pointerEvents:"none"}}>
+      <svg width={canvasW} height={canvasH} style={{position:"absolute",top:0,left:0}}>
+        <defs><mask id="cm"><rect width={canvasW} height={canvasH} fill="white"/><rect x={crop.x} y={crop.y} width={crop.w} height={crop.h} fill="black"/></mask></defs>
+        <rect width={canvasW} height={canvasH} fill="rgba(0,0,0,0.55)" mask="url(#cm)"/>
+      </svg>
+      <div onMouseDown={handleDrag} style={{position:"absolute",left:crop.x,top:crop.y,width:crop.w,height:crop.h,border:"2px dashed #FFD700",cursor:"move",pointerEvents:"auto",boxSizing:"border-box"}}>
+        <div style={{position:"absolute",left:"33.3%",top:0,width:1,height:"100%",background:"rgba(255,215,0,0.2)"}}/>
+        <div style={{position:"absolute",left:"66.6%",top:0,width:1,height:"100%",background:"rgba(255,215,0,0.2)"}}/>
+        <div style={{position:"absolute",top:"33.3%",left:0,height:1,width:"100%",background:"rgba(255,215,0,0.2)"}}/>
+        <div style={{position:"absolute",top:"66.6%",left:0,height:1,width:"100%",background:"rgba(255,215,0,0.2)"}}/>
+        <div style={{position:"absolute",bottom:-22,left:"50%",transform:"translateX(-50%)",background:"#000",color:"#FFD700",fontSize:10,padding:"2px 8px",borderRadius:4,fontWeight:700,whiteSpace:"nowrap"}}>{Math.round(crop.w)} × {Math.round(crop.h)}</div>
+      </div>
+      <div onMouseDown={handleCorner("tl")} style={{...crnr("nwse-resize"),left:crop.x-cs/2,top:crop.y-cs/2}}/>
+      <div onMouseDown={handleCorner("tr")} style={{...crnr("nesw-resize"),left:crop.x+crop.w-cs/2,top:crop.y-cs/2}}/>
+      <div onMouseDown={handleCorner("bl")} style={{...crnr("nesw-resize"),left:crop.x-cs/2,top:crop.y+crop.h-cs/2}}/>
+      <div onMouseDown={handleCorner("br")} style={{...crnr("nwse-resize"),left:crop.x+crop.w-cs/2,top:crop.y+crop.h-cs/2}}/>
+    </div>
+  );
+}
+
+
+/* ════════════════════ MAIN ════════════════════ */
+function ComicForge() {
+  const [image, setImage] = useState(null);
+  const [imgNatural, setImgNatural] = useState({w:0,h:0});
+  const [imgPos, setImgPos] = useState({x:0,y:0,w:600,h:400});
+  const [elements, setElements] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [editText, setEditText] = useState("");
+  const [activeTab, setActiveTab] = useState("image");
+  const [panelBorder, setPanelBorder] = useState("classic");
+  const [activeEffects, setActiveEffects] = useState([]);
+  const [canvasW, setCanvasW] = useState(700);
+  const [canvasH, setCanvasH] = useState(500);
+  const [canvasBg, setCanvasBg] = useState("#111111");
+  const [presetId, setPresetId] = useState("custom");
+  const [cropMode, setCropMode] = useState(false);
+  const [crop, setCrop] = useState({x:50,y:50,w:400,h:300});
+  const [selectedImg, setSelectedImg] = useState(false);
+  const canvasRef = useRef(null);
+
+  const selected = elements.find(e=>e.id===selectedId);
+
+  const handleImageUpload = (e) => {
+    const file = e.target?.files?.[0]; if(!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        setImgNatural({w:img.width,h:img.height});
+        let w2=img.width,h2=img.height;
+        const r=Math.min(canvasW/w2,canvasH/h2,1);
+        w2=Math.round(w2*r);h2=Math.round(h2*r);
+        setImgPos({x:Math.round((canvasW-w2)/2),y:Math.round((canvasH-h2)/2),w:w2,h:h2});
+        setImage(ev.target.result); setActiveTab("image");
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleDrop = e => {
+    e.preventDefault();
+    const file = e.dataTransfer.files?.[0];
+    if(file&&file.type.startsWith("image/")){
+      const dt=new DataTransfer();dt.items.add(file);
+      handleImageUpload({target:{files:dt.files}});
+    }
+  };
+
+  const handleImgDown = e => {
+    if(cropMode)return;
+    e.stopPropagation(); setSelectedId(null); setSelectedImg(true);
+    const sx=e.clientX,sy=e.clientY,ox=imgPos.x,oy=imgPos.y;
+    const mv=ev=>setImgPos(p=>({...p,x:ox+(ev.clientX-sx),y:oy+(ev.clientY-sy)}));
+    const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);};
+    window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up);
+  };
+
+  const handleImgResize = corner => e => {
+    e.stopPropagation();
+    const sx=e.clientX,orig={...imgPos};const aspect=orig.w/orig.h;
+    const mv=ev=>{
+      const dx=ev.clientX-sx;
+      let nw=(corner==="br"||corner==="tr")?Math.max(50,orig.w+dx):Math.max(50,orig.w-dx);
+      const nh=nw/aspect;
+      const nx=(corner==="bl"||corner==="tl")?orig.x+(orig.w-nw):orig.x;
+      const ny=(corner==="tl"||corner==="tr")?orig.y+(orig.h-nh):orig.y;
+      setImgPos({x:nx,y:ny,w:nw,h:nh});
+    };
+    const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);};
+    window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up);
+  };
+
+  const addBubble = style => {
+    setCropMode(false);
+    setElements(prev=>[...prev,{
+      id:uid(),type:"bubble",bubbleStyle:style,tailDir:"bl",
+      x:60+Math.random()*100,y:40+Math.random()*80,
+      width:style==="narration"?220:style==="caption"?180:180,
+      height:style==="narration"?60:style==="caption"?44:90,
+      text:"",fontFamily:"'Bangers', cursive",fontSize:style==="caption"?13:18,
+      textColor:"#000000",bgColor:"#FFFFFF",borderColor:"#000000",
+      borderWidth:2.5,bold:false,italic:false,uppercase:style==="shout",
+      textShadow:false,z:elements.length+10,
+    }]);
+  };
+
+  const updateElement=(id,u)=>setElements(p=>p.map(e=>e.id===id?{...e,...u}:e));
+  const deleteElement=id=>{setElements(p=>p.filter(e=>e.id!==id));if(selectedId===id)setSelectedId(null);};
+  const handleCanvasClick=e=>{if(e.target===canvasRef.current||e.target.classList.contains("canvas-bg")){setSelectedId(null);setSelectedImg(false);}};
+  const handleDoubleClick=()=>{if(selectedId){setEditingId(selectedId);setEditText(selected?.text||"");}};
+  const toggleEffect=id=>setActiveEffects(p=>p.includes(id)?p.filter(e=>e!==id):[...p,id]);
+  const applyPreset=p=>{setPresetId(p.id);setCanvasW(p.w);setCanvasH(p.h);setCrop({x:20,y:20,w:p.w-40,h:p.h-40});};
+
+  const fitImage=mode=>{
+    if(!image)return;
+    if(mode==="fit"){const r=Math.min(canvasW/imgNatural.w,canvasH/imgNatural.h);const w2=imgNatural.w*r,h2=imgNatural.h*r;setImgPos({x:(canvasW-w2)/2,y:(canvasH-h2)/2,w:w2,h:h2});}
+    else if(mode==="fill"){const r=Math.max(canvasW/imgNatural.w,canvasH/imgNatural.h);const w2=imgNatural.w*r,h2=imgNatural.h*r;setImgPos({x:(canvasW-w2)/2,y:(canvasH-h2)/2,w:w2,h:h2});}
+    else if(mode==="original"){setImgPos({x:(canvasW-imgNatural.w)/2,y:(canvasH-imgNatural.h)/2,w:imgNatural.w,h:imgNatural.h});}
+    else{setImgPos({x:0,y:0,w:canvasW,h:canvasH});}
+  };
+
+  /* ── EXPORT ── */
+  const doExport = async () => {
+    const c = document.createElement("canvas");
+    const scale = 2;
+    const ex = cropMode ? crop : {x:0,y:0,w:canvasW,h:canvasH};
+    c.width=Math.round(ex.w)*scale; c.height=Math.round(ex.h)*scale;
+    const ctx=c.getContext("2d");
+    ctx.scale(scale,scale);
+    ctx.translate(-ex.x,-ex.y);
+
+    // bg
+    ctx.fillStyle=canvasBg; ctx.fillRect(0,0,canvasW,canvasH);
+
+    // image
+    if(image){
+      const img=new Image();
+      await new Promise(r=>{img.onload=r;img.src=image;});
+      ctx.drawImage(img,imgPos.x,imgPos.y,imgPos.w,imgPos.h);
+    }
+
+    // effects
+    if(activeEffects.includes("halftone")){
+      ctx.save();ctx.globalAlpha=.15;ctx.globalCompositeOperation="multiply";
+      for(let x=0;x<canvasW;x+=6)for(let y=0;y<canvasH;y+=6){ctx.beginPath();ctx.arc(x+3,y+3,1.5,0,Math.PI*2);ctx.fillStyle="#000";ctx.fill();}
+      ctx.restore();
+    }
+    if(activeEffects.includes("vignette")){
+      const g=ctx.createRadialGradient(canvasW/2,canvasH/2,canvasW*.2,canvasW/2,canvasH/2,canvasW*.7);
+      g.addColorStop(0,"transparent");g.addColorStop(1,"rgba(0,0,0,0.6)");ctx.fillStyle=g;ctx.fillRect(0,0,canvasW,canvasH);
+    }
+    if(activeEffects.includes("speedlines")){
+      ctx.save();ctx.globalAlpha=.25;ctx.strokeStyle="#000";
+      for(let i=0;i<30;i++){const y2=(canvasH/30)*i+Math.random()*10;ctx.lineWidth=1+Math.random()*2;
+        ctx.beginPath();ctx.moveTo(canvasW*.6,canvasH*.5);ctx.lineTo(canvasW,y2);ctx.stroke();}ctx.restore();
+    }
+    if(activeEffects.includes("impact")){
+      ctx.save();ctx.globalAlpha=.2;const cx3=canvasW*.5,cy3=canvasH*.5,sp=20;
+      ctx.beginPath();
+      for(let i=0;i<sp;i++){const a=(Math.PI*2*i)/sp;const oR=Math.max(canvasW,canvasH)*.8;const iR=Math.max(canvasW,canvasH)*.15+Math.random()*40;
+        if(i===0)ctx.moveTo(cx3+Math.cos(a)*oR,cy3+Math.sin(a)*oR);
+        else ctx.lineTo(cx3+Math.cos(a)*oR,cy3+Math.sin(a)*oR);
+        ctx.lineTo(cx3+Math.cos(a+Math.PI/sp)*iR,cy3+Math.sin(a+Math.PI/sp)*iR);}
+      ctx.closePath();ctx.fillStyle="#FFD700";ctx.fill();ctx.strokeStyle="#000";ctx.lineWidth=2;ctx.stroke();ctx.restore();
+    }
+
+    // border
+    if(panelBorder!=="none"){
+      ctx.strokeStyle="#000";ctx.lineWidth=4;
+      if(panelBorder==="rounded"){const r2=12;ctx.beginPath();ctx.moveTo(r2,2);ctx.lineTo(canvasW-r2,2);ctx.quadraticCurveTo(canvasW-2,2,canvasW-2,r2);ctx.lineTo(canvasW-2,canvasH-r2);ctx.quadraticCurveTo(canvasW-2,canvasH-2,canvasW-r2,canvasH-2);ctx.lineTo(r2,canvasH-2);ctx.quadraticCurveTo(2,canvasH-2,2,canvasH-r2);ctx.lineTo(2,r2);ctx.quadraticCurveTo(2,2,r2,2);ctx.stroke();}
+      else{ctx.strokeRect(3,3,canvasW-6,canvasH-6);if(panelBorder==="double"){ctx.lineWidth=1.5;ctx.strokeRect(8,8,canvasW-16,canvasH-16);}}
+    }
+
+    // bubbles
+    for(const el of elements){
+      ctx.save();
+      ctx.translate(el.x,el.y);
+      ctx.fillStyle=el.bgColor;ctx.strokeStyle=el.borderColor;ctx.lineWidth=el.borderWidth;ctx.lineJoin="round";
+
+      if(el.bubbleStyle==="speech"){
+        const rr=Math.min(el.width,el.height)*.15;
+        // body
+        ctx.beginPath();ctx.moveTo(rr,0);ctx.lineTo(el.width-rr,0);ctx.quadraticCurveTo(el.width,0,el.width,rr);
+        ctx.lineTo(el.width,el.height-rr);ctx.quadraticCurveTo(el.width,el.height,el.width-rr,el.height);
+        ctx.lineTo(rr,el.height);ctx.quadraticCurveTo(0,el.height,0,el.height-rr);
+        ctx.lineTo(0,rr);ctx.quadraticCurveTo(0,0,rr,0);ctx.closePath();ctx.fill();ctx.stroke();
+        // tail
+        const tail=getSpeechTail(el.width,el.height,el.tailDir);
+        ctx.beginPath();ctx.moveTo(tail.pts[0].x,tail.pts[0].y);ctx.lineTo(tail.pts[1].x,tail.pts[1].y);ctx.lineTo(tail.pts[2].x,tail.pts[2].y);ctx.closePath();ctx.fill();ctx.stroke();
+        // cover base
+        ctx.strokeStyle=el.bgColor;ctx.lineWidth=el.borderWidth+2;
+        if(tail.extra==="bottom"){ctx.beginPath();ctx.moveTo(tail.pts[0].x+1,el.height);ctx.lineTo(tail.pts[2].x-1,el.height);ctx.stroke();}
+        if(tail.extra==="top"){ctx.beginPath();ctx.moveTo(tail.pts[0].x+1,0);ctx.lineTo(tail.pts[2].x-1,0);ctx.stroke();}
+        if(tail.extra==="left"){ctx.beginPath();ctx.moveTo(0,tail.pts[0].y+1);ctx.lineTo(0,tail.pts[2].y-1);ctx.stroke();}
+        if(tail.extra==="right"){ctx.beginPath();ctx.moveTo(el.width,tail.pts[0].y+1);ctx.lineTo(el.width,tail.pts[2].y-1);ctx.stroke();}
+      } else if(el.bubbleStyle==="thought"){
+        ctx.beginPath();ctx.ellipse(el.width/2,el.height/2,el.width/2-2,el.height/2-2,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+        ctx.lineWidth=el.borderWidth*.7;
+        getThoughtDots(el.width,el.height,el.tailDir).forEach(([cx3,cy3,r3])=>{
+          ctx.beginPath();ctx.arc(cx3,cy3,r3,0,Math.PI*2);ctx.fillStyle=el.bgColor;ctx.fill();ctx.stroke();
+        });
+      } else if(el.bubbleStyle==="shout"){
+        const cx3=el.width/2,cy3=el.height/2,pts2=14;ctx.beginPath();
+        for(let i=0;i<pts2;i++){const a=(Math.PI*2*i)/pts2-Math.PI/2;const o=i%2===0;
+          const rx=o?el.width/2-2:el.width/2*.68;const ry=o?el.height/2-2:el.height/2*.68;
+          if(i===0)ctx.moveTo(cx3+Math.cos(a)*rx,cy3+Math.sin(a)*ry);else ctx.lineTo(cx3+Math.cos(a)*rx,cy3+Math.sin(a)*ry);}
+        ctx.closePath();ctx.fill();ctx.stroke();
+      } else if(el.bubbleStyle==="whisper"){
+        ctx.globalAlpha=.85;ctx.setLineDash([6,4]);const rr=12;ctx.beginPath();
+        ctx.moveTo(3+rr,3);ctx.lineTo(el.width-3-rr,3);ctx.quadraticCurveTo(el.width-3,3,el.width-3,3+rr);
+        ctx.lineTo(el.width-3,el.height-3-rr);ctx.quadraticCurveTo(el.width-3,el.height-3,el.width-3-rr,el.height-3);
+        ctx.lineTo(3+rr,el.height-3);ctx.quadraticCurveTo(3,el.height-3,3,el.height-3-rr);
+        ctx.lineTo(3,3+rr);ctx.quadraticCurveTo(3,3,3+rr,3);ctx.closePath();ctx.fill();ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+      } else if(el.bubbleStyle==="narration"){
+        ctx.fillRect(2,2,el.width-4,el.height-4);ctx.strokeRect(2,2,el.width-4,el.height-4);
+        ctx.lineWidth=el.borderWidth*.5;ctx.strokeRect(6,6,el.width-12,el.height-12);
+      } else {
+        const rr2=4;ctx.beginPath();ctx.moveTo(2+rr2,2);ctx.lineTo(el.width-2-rr2,2);ctx.quadraticCurveTo(el.width-2,2,el.width-2,2+rr2);
+        ctx.lineTo(el.width-2,el.height-2-rr2);ctx.quadraticCurveTo(el.width-2,el.height-2,el.width-2-rr2,el.height-2);
+        ctx.lineTo(2+rr2,el.height-2);ctx.quadraticCurveTo(2,el.height-2,2,el.height-2-rr2);
+        ctx.lineTo(2,2+rr2);ctx.quadraticCurveTo(2,2,2+rr2,2);ctx.closePath();ctx.fill();ctx.stroke();
+      }
+
+      // text rendering
+      ctx.fillStyle=el.textColor;
+      const fStyle=(el.italic?"italic ":"")+(el.bold?"bold ":"")+el.fontSize+"px "+el.fontFamily.replace(/'/g,"");
+      ctx.font=fStyle;ctx.textAlign="center";ctx.textBaseline="middle";
+      const maxTW=el.width-28;
+      const txt=el.text||"";const words=txt.split(" ");let lines=[];let line="";
+      words.forEach(w3=>{const test=line?line+" "+w3:w3;if(ctx.measureText(test).width>maxTW&&line){lines.push(line);line=w3;}else line=test;});
+      if(line)lines.push(line);
+      const lh=el.fontSize*1.25;const startY=el.height/2-((lines.length-1)*lh)/2;
+      lines.forEach((l2,i)=>{
+        const dt=el.uppercase?l2.toUpperCase():l2;
+        if(el.textShadow){ctx.fillStyle=el.borderColor;ctx.fillText(dt,el.width/2+1,startY+i*lh+1,maxTW);}
+        ctx.fillStyle=el.textColor;ctx.fillText(dt,el.width/2,startY+i*lh,maxTW);
+      });
+      ctx.restore();
+    }
+
+    const link=document.createElement("a");link.download="comic-panel.png";link.href=c.toDataURL("image/png");link.click();
+  };
+
+  const borderStyle = panelBorder==="none"?{}:panelBorder==="classic"?{border:"4px solid #000"}:panelBorder==="rough"?{border:"4px solid #000",boxShadow:"2px 2px 0 #000, -1px -1px 0 #000"}:panelBorder==="double"?{border:"3px solid #000",outline:"2px solid #000",outlineOffset:"3px"}:{border:"4px solid #000",borderRadius:14};
+  const imgCrnr=cur=>({position:"absolute",width:12,height:12,background:"#3B82F6",border:"2px solid #fff",borderRadius:2,cursor:cur,zIndex:50});
+  const hasTailBubble = selected && (selected.bubbleStyle==="speech"||selected.bubbleStyle==="thought");
+
+  return (
+    <div style={{height:"100vh",background:"#0a0a0f",color:"#e8e6e0",fontFamily:"'Segoe UI',sans-serif",display:"flex",flexDirection:"column"}}>
+      {/* Header */}
+      <div style={{background:"linear-gradient(135deg,#1a1a2e,#16213e)",borderBottom:"3px solid #FFD700",padding:"10px 20px",display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
+        <div style={{display:"flex",alignItems:"center",gap:10}}>
+          <span style={{fontSize:26}}>💥</span>
+          <div>
+            <h1 style={{margin:0,fontSize:20,fontWeight:900,letterSpacing:1,background:"linear-gradient(90deg,#FFD700,#FF6B35)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>COMIC FORGE</h1>
+            <p style={{margin:0,fontSize:9,color:"#666",letterSpacing:2,textTransform:"uppercase"}}>Panel Editor Studio</p>
+          </div>
+        </div>
+        <div style={{display:"flex",gap:8,alignItems:"center"}}>
+          <button onClick={()=>{setCropMode(!cropMode);if(!cropMode)setCrop({x:30,y:30,w:canvasW-60,h:canvasH-60});}} style={{
+            padding:"7px 16px",background:cropMode?"#FF6B35":"#1a1a25",border:"1px solid #333",
+            borderRadius:6,color:cropMode?"#fff":"#aaa",fontWeight:700,fontSize:12,cursor:"pointer"
+          }}>{cropMode?"✂ Cropping...":"✂ Crop"}</button>
+          <button onClick={doExport} style={{
+            padding:"7px 18px",background:"linear-gradient(135deg,#FFD700,#FF6B35)",border:"none",
+            borderRadius:6,color:"#000",fontWeight:800,fontSize:12,cursor:"pointer",letterSpacing:.5,textTransform:"uppercase"
+          }}>⬇ Export{cropMode?" Selection":""}</button>
+        </div>
+      </div>
+
+      <div style={{display:"flex",flex:1,overflow:"hidden"}}>
+        {/* ── Sidebar ── */}
+        <div style={{width:258,background:"#111118",borderRight:"1px solid #2a2a35",display:"flex",flexDirection:"column",flexShrink:0}}>
+          <div style={{display:"flex",borderBottom:"1px solid #2a2a35",flexShrink:0}}>
+            {[{id:"image",label:"Image",icon:"🖼️"},{id:"bubbles",label:"Bubbles",icon:"💬"},{id:"style",label:"Style",icon:"🎨"},{id:"effects",label:"FX",icon:"✨"}].map(tab=>(
+              <button key={tab.id} onClick={()=>setActiveTab(tab.id)} style={{
+                flex:1,padding:"9px 2px",background:activeTab===tab.id?"#1e1e2e":"transparent",
+                border:"none",borderBottom:activeTab===tab.id?"2px solid #FFD700":"2px solid transparent",
+                color:activeTab===tab.id?"#FFD700":"#555",cursor:"pointer",fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:.3
+              }}><span style={{display:"block",fontSize:14,marginBottom:1}}>{tab.icon}</span>{tab.label}</button>
+            ))}
+          </div>
+
+          <div style={{padding:12,overflowY:"auto",flex:1}}>
+            {/* IMAGE TAB */}
+            {activeTab==="image"&&<div>
+              <label style={{display:"block",padding:"10px",background:"#1a1a25",border:"1px dashed #333",borderRadius:8,textAlign:"center",cursor:"pointer",color:"#888",fontSize:12,fontWeight:600,marginBottom:12,transition:"border-color .2s"}}
+                onMouseEnter={e=>e.currentTarget.style.borderColor="#FFD700"} onMouseLeave={e=>e.currentTarget.style.borderColor="#333"}>
+                {image?"🔄 Change Image":"📁 Upload Image"}
+                <input type="file" accept="image/*" onChange={handleImageUpload} style={{display:"none"}}/>
+              </label>
+
+              <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1.5,marginBottom:8}}>Canvas Preset</p>
+              <div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:10}}>
+                {CANVAS_PRESETS.map(p=>(
+                  <button key={p.id} onClick={()=>applyPreset(p)} style={{
+                    padding:"4px 8px",background:presetId===p.id?"#FFD700":"#1a1a25",color:presetId===p.id?"#000":"#777",
+                    border:"1px solid #2a2a35",borderRadius:4,cursor:"pointer",fontSize:10,fontWeight:600
+                  }}>{p.name}</button>
+                ))}
+              </div>
+
+              <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1.5,marginBottom:6}}>Dimensions</p>
+              <div style={{display:"flex",gap:8,marginBottom:12}}>
+                <div style={{flex:1}}>
+                  <label style={{fontSize:9,color:"#444"}}>W</label>
+                  <input type="number" value={canvasW} onChange={e=>{setCanvasW(+e.target.value);setPresetId("custom");}}
+                    style={{width:"100%",background:"#1a1a25",border:"1px solid #333",borderRadius:4,color:"#ddd",padding:"5px 8px",fontSize:12}}/>
+                </div>
+                <div style={{flex:1}}>
+                  <label style={{fontSize:9,color:"#444"}}>H</label>
+                  <input type="number" value={canvasH} onChange={e=>{setCanvasH(+e.target.value);setPresetId("custom");}}
+                    style={{width:"100%",background:"#1a1a25",border:"1px solid #333",borderRadius:4,color:"#ddd",padding:"5px 8px",fontSize:12}}/>
+                </div>
+              </div>
+
+              <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1.5,marginBottom:6}}>Background</p>
+              <ColorPicker label="" value={canvasBg} onChange={setCanvasBg}/>
+
+              {image&&<>
+                <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1.5,marginBottom:8,marginTop:8}}>Fitting</p>
+                <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:12}}>
+                  {["Fit","Fill","Stretch","Original"].map(m=>(
+                    <button key={m} onClick={()=>fitImage(m.toLowerCase())} style={{
+                      padding:"5px 11px",background:"#1a1a25",border:"1px solid #333",borderRadius:4,color:"#aaa",cursor:"pointer",fontSize:11,fontWeight:600
+                    }}>{m}</button>
+                  ))}
+                </div>
+                <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1.5,marginBottom:6}}>Position</p>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginBottom:6}}>
+                  {[["X","x"],["Y","y"],["W","w"],["H","h"]].map(([lb,ky])=>(
+                    <div key={ky}>
+                      <label style={{fontSize:9,color:"#444"}}>{lb}</label>
+                      <input type="number" value={Math.round(imgPos[ky])} onChange={e=>setImgPos(p=>({...p,[ky]:+e.target.value}))}
+                        style={{width:"100%",background:"#1a1a25",border:"1px solid #333",borderRadius:4,color:"#ddd",padding:"4px 6px",fontSize:11}}/>
+                    </div>
+                  ))}
+                </div>
+              </>}
+            </div>}
+
+            {/* BUBBLES TAB */}
+            {activeTab==="bubbles"&&<div>
+              <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1.5,marginBottom:10}}>Add Bubble</p>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:7}}>
+                {BUBBLE_STYLES.map(b=>(
+                  <button key={b.id} onClick={()=>addBubble(b.id)} style={{padding:"9px 6px",background:"#1a1a25",border:"1px solid #2a2a35",borderRadius:8,color:"#ccc",cursor:"pointer",fontSize:11,fontWeight:600,display:"flex",flexDirection:"column",alignItems:"center",gap:3,transition:"all .15s"}}
+                  onMouseEnter={e=>{e.currentTarget.style.borderColor="#FFD700";e.currentTarget.style.color="#FFD700";}}
+                  onMouseLeave={e=>{e.currentTarget.style.borderColor="#2a2a35";e.currentTarget.style.color="#ccc";}}
+                  ><span style={{fontSize:18}}>{b.icon}</span>{b.name}</button>
+                ))}
+              </div>
+              <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1.5,margin:"16px 0 8px"}}>Panel Border</p>
+              <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
+                {PANEL_BORDERS.map(b=>(
+                  <button key={b.id} onClick={()=>setPanelBorder(b.id)} style={{padding:"5px 10px",background:panelBorder===b.id?"#FFD700":"#1a1a25",color:panelBorder===b.id?"#000":"#888",border:"1px solid #2a2a35",borderRadius:4,cursor:"pointer",fontSize:11,fontWeight:600}}>{b.name}</button>
+                ))}
+              </div>
+            </div>}
+
+            {/* STYLE TAB */}
+            {activeTab==="style"&&selected&&<div>
+              {hasTailBubble&&<>
+                <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1.5,marginBottom:8}}>Tail Direction</p>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:4,marginBottom:14}}>
+                  {TAIL_DIRS.map(td=>(
+                    <button key={td.id} onClick={()=>updateElement(selectedId,{tailDir:td.id})} title={td.label} style={{
+                      padding:"7px 4px",background:selected.tailDir===td.id?"#FFD700":"#1a1a25",
+                      color:selected.tailDir===td.id?"#000":"#888",border:"1px solid #2a2a35",
+                      borderRadius:5,cursor:"pointer",fontSize:15,fontWeight:700,textAlign:"center"
+                    }}>{td.name}</button>
+                  ))}
+                </div>
+              </>}
+
+              <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1.5,marginBottom:6}}>Font</p>
+              <div style={{display:"flex",flexDirection:"column",gap:3,marginBottom:12}}>
+                {FONTS.map(f=>(
+                  <button key={f.id} onClick={()=>updateElement(selectedId,{fontFamily:f.family})} style={{
+                    padding:"7px 10px",background:selected.fontFamily===f.family?"#2a2a3a":"#151520",
+                    border:selected.fontFamily===f.family?"1px solid #FFD700":"1px solid #222",
+                    borderRadius:6,color:"#ddd",cursor:"pointer",fontFamily:f.family,fontSize:13,textAlign:"left"
+                  }}>{f.name}</button>
+                ))}
+              </div>
+
+              <div style={{display:"flex",gap:12,marginBottom:8}}>
+                <div style={{flex:1}}>
+                  <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1,marginBottom:4}}>Size: {selected.fontSize}px</p>
+                  <input type="range" min={8} max={56} value={selected.fontSize} onChange={e=>updateElement(selectedId,{fontSize:+e.target.value})} style={{width:"100%"}}/>
+                </div>
+                <div style={{flex:1}}>
+                  <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1,marginBottom:4}}>Border: {selected.borderWidth}px</p>
+                  <input type="range" min={0} max={8} step={.5} value={selected.borderWidth} onChange={e=>updateElement(selectedId,{borderWidth:+e.target.value})} style={{width:"100%"}}/>
+                </div>
+              </div>
+
+              <div style={{display:"flex",gap:5,marginBottom:14}}>
+                {[{key:"bold",label:"B",s:{fontWeight:"bold"}},{key:"italic",label:"I",s:{fontStyle:"italic"}},{key:"uppercase",label:"AA",s:{fontSize:10}},{key:"textShadow",label:"S",s:{textShadow:"1px 1px 0 #000"}}].map(o=>(
+                  <button key={o.key} onClick={()=>updateElement(selectedId,{[o.key]:!selected[o.key]})} style={{width:32,height:32,background:selected[o.key]?"#FFD700":"#1a1a25",color:selected[o.key]?"#000":"#888",border:"1px solid #2a2a35",borderRadius:6,cursor:"pointer",fontWeight:700,fontSize:13,...o.s}}>{o.label}</button>
+                ))}
+              </div>
+
+              <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1.5,marginBottom:8}}>Colors</p>
+              <ColorPicker label="Text" value={selected.textColor} onChange={v=>updateElement(selectedId,{textColor:v})}/>
+              <ColorPicker label="Fill" value={selected.bgColor} onChange={v=>updateElement(selectedId,{bgColor:v})}/>
+              <ColorPicker label="Border" value={selected.borderColor} onChange={v=>updateElement(selectedId,{borderColor:v})}/>
+            </div>}
+            {activeTab==="style"&&!selected&&<p style={{color:"#444",fontSize:12,textAlign:"center",marginTop:30}}>Select a bubble to style it</p>}
+
+            {/* EFFECTS TAB */}
+            {activeTab==="effects"&&<div>
+              <p style={{fontSize:10,color:"#555",textTransform:"uppercase",letterSpacing:1.5,marginBottom:8}}>Overlay Effects</p>
+              {EFFECTS.map(fx=>(
+                <button key={fx.id} onClick={()=>toggleEffect(fx.id)} style={{
+                  display:"flex",alignItems:"center",gap:9,width:"100%",padding:"9px 10px",marginBottom:5,
+                  background:activeEffects.includes(fx.id)?"#2a2a3a":"#151520",
+                  border:activeEffects.includes(fx.id)?"1px solid #FFD700":"1px solid #222",
+                  borderRadius:8,color:activeEffects.includes(fx.id)?"#FFD700":"#888",
+                  cursor:"pointer",fontSize:12,fontWeight:600,textAlign:"left"
+                }}><span style={{fontSize:16}}>{fx.icon}</span>{fx.name}</button>
+              ))}
+            </div>}
+          </div>
+        </div>
+
+        {/* ── CANVAS ── */}
+        <div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",background:"#0e0e16",overflow:"auto",padding:30}}
+          onDragOver={e=>e.preventDefault()} onDrop={handleDrop}>
+          <div style={{position:"relative"}}>
+            <div style={{position:"absolute",top:-22,left:0,fontSize:10,color:"#333",fontWeight:600,fontFamily:"monospace"}}>{canvasW}×{canvasH}</div>
+
+            <div ref={canvasRef} onClick={handleCanvasClick} onDoubleClick={handleDoubleClick}
+              style={{position:"relative",width:canvasW,height:canvasH,overflow:"visible",background:canvasBg,...borderStyle}}>
+
+              <div className="canvas-bg" style={{position:"absolute",top:0,left:0,width:canvasW,height:canvasH,overflow:"hidden",zIndex:1}}>
+                {image?(
+                  <div style={{position:"absolute",left:imgPos.x,top:imgPos.y,width:imgPos.w,height:imgPos.h,zIndex:5}}>
+                    <img src={image} alt="" onMouseDown={handleImgDown}
+                      style={{width:"100%",height:"100%",display:"block",cursor:cropMode?"default":"move",userSelect:"none"}} draggable={false}/>
+                    {selectedImg&&!cropMode&&<>
+                      <div style={{position:"absolute",top:0,left:0,right:0,bottom:0,border:"2px solid #3B82F6",pointerEvents:"none",borderRadius:2}}/>
+                      <div onMouseDown={handleImgResize("tl")} style={{...imgCrnr("nwse-resize"),top:-6,left:-6}}/>
+                      <div onMouseDown={handleImgResize("tr")} style={{...imgCrnr("nesw-resize"),top:-6,right:-6}}/>
+                      <div onMouseDown={handleImgResize("bl")} style={{...imgCrnr("nesw-resize"),bottom:-6,left:-6}}/>
+                      <div onMouseDown={handleImgResize("br")} style={{...imgCrnr("nwse-resize"),bottom:-6,right:-6}}/>
+                    </>}
+                  </div>
+                ):(
+                  <label className="canvas-bg" style={{position:"absolute",top:0,left:0,width:"100%",height:"100%",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"#2a2a35"}}>
+                    <span style={{fontSize:42,marginBottom:8}}>🖼️</span>
+                    <span style={{fontSize:14,fontWeight:700}}>Drop image here</span>
+                    <span style={{fontSize:11,marginTop:4,opacity:.5}}>or click to browse</span>
+                    <input type="file" accept="image/*" onChange={handleImageUpload} style={{display:"none"}}/>
+                  </label>
+                )}
+
+                {/* Effects */}
+                {activeEffects.includes("halftone")&&<svg style={{position:"absolute",top:0,left:0,width:"100%",height:"100%",pointerEvents:"none",opacity:.15,mixBlendMode:"multiply",zIndex:8}}><defs><pattern id="ht" x="0" y="0" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.5" fill="#000"/></pattern></defs><rect width="100%" height="100%" fill="url(#ht)"/></svg>}
+                {activeEffects.includes("speedlines")&&<svg style={{position:"absolute",top:0,left:0,width:"100%",height:"100%",pointerEvents:"none",opacity:.25,zIndex:8}}>{[...Array(30)].map((_,i)=>{const y2=(canvasH/30)*i+Math.random()*10;return <line key={i} x1={canvasW*.6} y1={canvasH*.5} x2={canvasW} y2={y2} stroke="#000" strokeWidth={1+Math.random()*2}/>;})}</svg>}
+                {activeEffects.includes("impact")&&<svg style={{position:"absolute",top:0,left:0,width:"100%",height:"100%",pointerEvents:"none",opacity:.2,zIndex:8}}>{(()=>{const cx3=canvasW*.5,cy3=canvasH*.5,sp=20;let d="";for(let i=0;i<sp;i++){const a=(Math.PI*2*i)/sp;const oR=Math.max(canvasW,canvasH)*.8;const iR=Math.max(canvasW,canvasH)*.15+Math.random()*40;d+=(i===0?"M":"L")+`${cx3+Math.cos(a)*oR},${cy3+Math.sin(a)*oR} L${cx3+Math.cos(a+Math.PI/sp)*iR},${cy3+Math.sin(a+Math.PI/sp)*iR} `;}d+="Z";return<path d={d} fill="#FFD700" stroke="#000" strokeWidth={2}/>;})()}</svg>}
+                {activeEffects.includes("vignette")&&<div style={{position:"absolute",top:0,left:0,width:"100%",height:"100%",background:"radial-gradient(circle,transparent 40%,rgba(0,0,0,0.6) 100%)",pointerEvents:"none",zIndex:8}}/>}
+                {activeEffects.includes("grain")&&<div style={{position:"absolute",top:0,left:0,width:"100%",height:"100%",backgroundImage:`url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,opacity:.12,mixBlendMode:"overlay",pointerEvents:"none",zIndex:8}}/>}
+              </div>
+
+              {/* Bubbles */}
+              {elements.map(el=>(
+                <Draggable key={el.id} el={el} selected={selectedId===el.id}
+                  onSelect={id=>{setSelectedId(id);setSelectedImg(false);}} onUpdate={updateElement} onDelete={deleteElement}/>
+              ))}
+
+              {cropMode&&<CropOverlay canvasW={canvasW} canvasH={canvasH} crop={crop} setCrop={setCrop}/>}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Text Modal */}
+      {editingId&&(
+        <div onClick={()=>setEditingId(null)} style={{position:"fixed",top:0,left:0,right:0,bottom:0,background:"rgba(0,0,0,0.7)",backdropFilter:"blur(4px)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000}}>
+          <div onClick={e=>e.stopPropagation()} style={{background:"#1a1a25",borderRadius:14,padding:22,width:380,border:"1px solid #2a2a35",boxShadow:"0 20px 60px rgba(0,0,0,0.5)",animation:"fadeIn .2s ease"}}>
+            <h3 style={{margin:"0 0 12px",fontSize:14,color:"#FFD700",fontWeight:800,letterSpacing:1}}>EDIT TEXT</h3>
+            <textarea autoFocus value={editText} onChange={e=>setEditText(e.target.value)} placeholder="Type your comic text..."
+              style={{width:"100%",height:100,background:"#111118",border:"1px solid #333",borderRadius:8,color:"#eee",fontSize:15,padding:12,resize:"vertical",
+                fontFamily:elements.find(e=>e.id===editingId)?.fontFamily||"inherit",boxSizing:"border-box",outline:"none"}}
+              onFocus={e=>e.target.style.borderColor="#FFD700"} onBlur={e=>e.target.style.borderColor="#333"}/>
+            <div style={{display:"flex",gap:8,marginTop:14,justifyContent:"flex-end"}}>
+              <button onClick={()=>setEditingId(null)} style={{padding:"8px 20px",background:"#222",border:"1px solid #333",borderRadius:6,color:"#888",cursor:"pointer",fontSize:12}}>Cancel</button>
+              <button onClick={()=>{updateElement(editingId,{text:editText});setEditingId(null);}} style={{padding:"8px 20px",background:"#FFD700",border:"none",borderRadius:6,color:"#000",cursor:"pointer",fontSize:12,fontWeight:700}}>Apply</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom bar */}
+      <div style={{background:"#0a0a0f",borderTop:"1px solid #1a1a25",padding:"8px 0",textAlign:"center",flexShrink:0}}>
+        <p style={{margin:0,fontSize:10,color:"#333",letterSpacing:.5}}>
+          Drag image to reposition • Corner handles to resize • Click bubble → double-click to edit text • ✂ Crop to select export area
+        </p>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.render(<ComicForge/>, document.getElementById("root"));
+</script>
+</body>
+</html>
